@@ -39,8 +39,8 @@ var web embed.FS
 //go:embed brand/*.png
 var brandLogos embed.FS
 
-// version changes only when a release is cut.
-const version = "1.0.34"
+// version increases with each product change.
+const version = "1.0.35"
 
 // probeVer invalidates cached probes when the stored shape changes.
 const probeVer = 2
@@ -946,10 +946,12 @@ func frameFile(path string, t float64) []byte {
 	if b, err := os.ReadFile(dest); err == nil && len(b) > 200 {
 		return b
 	}
+	wait := time.NewTimer(8 * time.Second)
+	defer wait.Stop()
 	select {
 	case frameSlots <- struct{}{}:
 		defer func() { <-frameSlots }()
-	default:
+	case <-wait.C:
 		return nil
 	}
 	lock := thumbLock(dest)
@@ -1564,7 +1566,7 @@ func ffmpegJPEG(input []string) []byte {
 func ffmpegStill(input []string, width, minSize int, timeout time.Duration) []byte {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
 	args = append(args, input...)
-	args = append(args, "-frames:v", "1", "-vf", fmt.Sprintf("scale=%d:-2,format=yuvj420p", width), "-q:v", "5", "-f", "image2", "pipe:1")
+	args = append(args, "-an", "-sn", "-frames:v", "1", "-vf", fmt.Sprintf("scale=%d:-2,format=yuvj420p", width), "-q:v", "5", "-f", "image2", "pipe:1")
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	data, err := exec.CommandContext(ctx, toolBin("ffmpeg"), args...).Output()

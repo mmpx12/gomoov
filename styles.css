@@ -1477,9 +1477,9 @@ h1 {
   pointer-events: auto;
 }
 
-.stage:fullscreen:not(.active):not(.paused):not(.menu-open):not(.scrubbing),
-.stage:-webkit-full-screen:not(.active):not(.paused):not(.menu-open):not(.scrubbing) {
-  cursor: none;
+.stage.idle-cursor,
+.stage.idle-cursor * {
+  cursor: none !important;
 }
 
 .mini-progress {
@@ -1565,23 +1565,9 @@ h1 {
   transform: translateY(-50%) scale(1);
 }
 
-.timeline-tip {
-  position: absolute;
-  top: -28px;
-  transform: translateX(-50%);
-  background: var(--chrome-menu);
-  color: var(--chrome-fg);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 6px;
-  border-radius: 4px;
-  pointer-events: none;
-  z-index: 2;
-}
-
 .timeline-preview {
   position: absolute;
-  bottom: 28px;
+  bottom: calc(100% + 10px);
   width: 168px;
   transform: translateX(-50%);
   pointer-events: none;
@@ -1589,7 +1575,7 @@ h1 {
   overflow: hidden;
   background: #000;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  z-index: 3;
+  z-index: 4;
 }
 
 .timeline-preview img {
@@ -1598,6 +1584,17 @@ h1 {
   height: 94px;
   object-fit: cover;
   background: #111;
+}
+
+.timeline-tip {
+  margin: 0;
+  padding: 3px 6px 4px;
+  background: var(--chrome-menu);
+  color: var(--chrome-fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
 }
 
 .control-row {

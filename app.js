@@ -1033,7 +1033,10 @@ function hidePreview() {
   previewToken += 1;
   window.clearTimeout(previewTimer);
   const preview = document.getElementById("timeline-preview");
-  if (preview) preview.hidden = true;
+  if (!preview) return;
+  preview.hidden = true;
+  delete preview.dataset.bucket;
+  delete preview.dataset.path;
 }
 
 function schedulePreview(ratio) {
@@ -1044,28 +1047,32 @@ function schedulePreview(ratio) {
   const preview = document.getElementById("timeline-preview");
   const left = Math.min(92, Math.max(8, ratio * 100));
   preview.style.left = left + "%";
-  timelineTip.style.left = left + "%";
+  const at = Math.min(dur, Math.max(0, ratio * dur));
   timelineTip.hidden = false;
-  timelineTip.textContent = formatTime(ratio * dur);
+  timelineTip.textContent = formatTime(at);
+  preview.hidden = false;
+  const bucket = Math.floor(at / 5) * 5;
+  const bucketKey = String(bucket);
+  if (preview.dataset.bucket === bucketKey && preview.dataset.path === current.path) return;
   window.clearTimeout(previewTimer);
-  const at = ratio * dur;
   previewTimer = window.setTimeout(() => {
     const token = ++previewToken;
     const img = document.getElementById("timeline-preview-img");
-    const url = "/frame?path=" + encodeURIComponent(current.path) + "&t=" + at.toFixed(2);
+    const url = "/frame?path=" + encodeURIComponent(current.path) + "&t=" + bucketKey;
     const show = () => {
-      if (token === previewToken) preview.hidden = false;
+      if (token !== previewToken) return;
+      preview.dataset.bucket = bucketKey;
+      preview.dataset.path = current.path;
+      preview.hidden = false;
     };
     img.onload = show;
-    img.onerror = () => {
-      if (token === previewToken) preview.hidden = true;
-    };
+    img.onerror = () => {};
     if (img.getAttribute("src") === url && img.complete && img.naturalWidth) {
       show();
       return;
     }
     img.src = url;
-  }, 140);
+  }, 80);
 }
 
 function stopVideo() {
@@ -1395,6 +1402,23 @@ function hidePlayButton() {
   stage.classList.remove("show-play");
 }
 
+let pointerOverStage = false;
+let cursorTimer = 0;
+
+function hidePlayerCursor() {
+  window.clearTimeout(cursorTimer);
+  stage.classList.remove("idle-cursor");
+}
+
+function armPlayerCursor() {
+  hidePlayerCursor();
+  if (!pointerOverStage || isMobile() || video.paused || scrubbing || stage.classList.contains("menu-open") || stage.classList.contains("keys-open")) return;
+  cursorTimer = window.setTimeout(() => {
+    if (!pointerOverStage || video.paused || scrubbing || stage.classList.contains("menu-open") || stage.classList.contains("keys-open")) return;
+    stage.classList.add("idle-cursor");
+  }, 10000);
+}
+
 function showChrome() {
   window.clearTimeout(hideTimer);
   stage.classList.add("active");
@@ -1416,7 +1440,10 @@ function toggleKeys(force) {
   const open = force == null ? panel.hidden : !!force;
   panel.hidden = !open;
   stage.classList.toggle("keys-open", open);
-  if (open) showChrome();
+  if (open) {
+    hidePlayerCursor();
+    showChrome();
+  } else armPlayerCursor();
 }
 
 async function copyTimeLink() {
@@ -1452,6 +1479,7 @@ function closeMenu() {
   menuEl.hidden = true;
   menuBtn.setAttribute("aria-expanded", "false");
   stage.classList.remove("menu-open");
+  armPlayerCursor();
 }
 
 function toggleMenu() {
@@ -1463,7 +1491,10 @@ function toggleMenu() {
   menuEl.hidden = !open;
   menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
   stage.classList.toggle("menu-open", open);
-  if (open) showChrome();
+  if (open) {
+    hidePlayerCursor();
+    showChrome();
+  } else armPlayerCursor();
 }
 
 function setRate(rate) {
@@ -2199,6 +2230,7 @@ function bindSeekBar(el) {
     scrubRatio = ratioOn(el, event);
     paintTimeline();
     if (el === timeline) schedulePreview(scrubRatio);
+    hidePlayerCursor();
     showChrome();
   };
   const move = (event) => {
@@ -2218,10 +2250,10 @@ function bindSeekBar(el) {
     scrubbing = false;
     el.classList.remove("scrubbing");
     stage.classList.remove("scrubbing");
-    timelineTip.hidden = true;
     hidePreview();
     commitSeek(ratio, wasPlaying);
     showChrome();
+    armPlayerCursor();
   };
   el.addEventListener("pointerdown", begin);
   el.addEventListener("pointermove", move);
@@ -2241,10 +2273,7 @@ function bindSeekBar(el) {
 bindSeekBar(timeline);
 bindSeekBar(document.getElementById("mini-progress"));
 timeline.addEventListener("pointerleave", () => {
-  if (!scrubbing) {
-    timelineTip.hidden = true;
-    hidePreview();
-  }
+  if (!scrubbing) hidePreview();
 });
 document.getElementById("up-next-cancel").addEventListener("click", (event) => {
   event.stopPropagation();
@@ -2259,10 +2288,18 @@ document.getElementById("up-next-now").addEventListener("click", (event) => {
   route();
 });
 
+stage.addEventListener("mouseenter", () => {
+  pointerOverStage = true;
+  armPlayerCursor();
+});
 stage.addEventListener("mousemove", () => {
+  pointerOverStage = true;
+  armPlayerCursor();
   if (!isMobile()) showChrome();
 });
 stage.addEventListener("mouseleave", () => {
+  pointerOverStage = false;
+  hidePlayerCursor();
   if (isMobile() || scrubbing) return;
   hideChrome();
 });
@@ -2281,11 +2318,13 @@ function attachVideo(el) {
     syncTransport();
     if (isMobile()) hidePlayButton();
     showChrome();
+    armPlayerCursor();
   });
   el.addEventListener("pause", () => {
     syncTransport();
     flushProgress();
     if (isMobile()) showPlayButton();
+    hidePlayerCursor();
     showChrome();
   });
   el.addEventListener("playing", () => {
